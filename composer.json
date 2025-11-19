@@ -1,0 +1,15 @@
+{
+    "name": "dluba/test",
+    "autoload": {
+        "psr-4": {
+            "Dluba\\Test\\": "src/"
+        }
+    },
+    "authors": [
+        {
+            "name": "Anna",
+            "email": "dlubakovskaya@gmail.com"
+        }
+    ],
+    "require": {}
+}
