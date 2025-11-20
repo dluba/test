@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <title>Регистрация</title>
+    <link rel="stylesheet" href="/../public/css/style.css">
+</head>
+<body style="display:flex;justify-content:center;align-items:center;height:100vh;background:#fff;margin:0">
+    <form class="auth-form" id="f">
+        <h2>Регистрация</h2>
+        <input type="text" name="login" required placeholder="Логин (минимум 4 символа)" minlength="4">
+        <input type="password" name="password" required placeholder="Пароль (минимум 4 символа)" minlength="4">
+        <button type="submit" class="reg-btn">Зарегистрироваться</button>
+        <p style="margin-top:15px">Уже есть аккаунт? <a href="/auth/login">Войти</a></p>
+        <div class="msg" id="msg" style="color:red;margin-top:10px"></div>
+    </form>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script>
+        $('#f').on('submit', function(e) {
+            e.preventDefault();
+            $('#msg').text('');
+            $.post('/api/auth/register', $(this).serialize(), function(r) {
+                if (r.success) {
+                    alert('Вы зарегестрированы');
+                    location.href = '/auth/login';
+                } else {
+                    $('#msg').text(r.error || 'Ошибка регистрации');
+                }
+            }, 'json').fail(function() {
+                $('#msg').text('Ошибка сервера');
+            });
+        });
+    </script>
+</body>
+</html>

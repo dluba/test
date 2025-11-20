@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="utf-8">
+    <title>Мои обращения</title>
+    <link rel="stylesheet" href="/../public/css/style.css">
+</head>
+
+<body>
+    <div class="topbar">
+        <strong>
+            <strong>
+                <?= htmlspecialchars($_SESSION['userlogin'] ?? '') ?>
+            </strong> 
+                | 
+            <a href="/logout">
+                Выйти
+            </a>
+    </div>
+
+    <div class="container">
+        <h2>Новое обращение</h2>
+        <textarea id="desc" rows="5" placeholder="Опишите проблему..."></textarea>
+        <button id="send">Отправить</button>
+
+        <h2 style="margin-top:40px">Мои обращения</h2>
+        <div style="margin-bottom:15px;">
+            <input id="search" placeholder="Поиск..." style="width:320px;padding:10px;">
+        </div>
+
+        <table id="taskClient">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Создано</th>
+                    <th>Изменено</th>
+                    <th>Статус</th>
+                    <th>Описание</th>
+                    <th>Ответ администратора</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script>
+
+        let sortField = 'id';
+        let sortDir = 'asc';
+
+        const API_TASKS_CLIENT = '/api/tasks/taskClient';
+        const API_TASKS_CREATE = '/api/tasks';
+
+        function esc(str) {
+            const div = document.createElement('div');
+            div.textContent = str ?? '';
+
+            return div.innerHTML;
+        }
+
+        function load() {
+            const search = $('#search').val() || '';
+
+            $.get(API_TASKS_CLIENT, { search: search })
+                .done(tasks => {
+                    const $tbody = $('#taskClient tbody').empty();
+
+                    if (!tasks || tasks.length === 0) {
+                        $tbody.append('<tr><td colspan="6" style="text-align:center;padding:40px;color:#999">Нет обращений</td></tr>');
+
+                        return;
+                    }
+
+                    tasks.sort((a, b) => {
+                        let av = a[sortField] ?? '', bv = b[sortField] ?? '';
+                        if (av > bv) return sortDir === 'asc' ? 1 : -1;
+                        if (av < bv) return sortDir === 'asc' ? -1 : 1;
+
+                        return 0;
+                    });
+
+                    tasks.forEach(x => {
+                        const status = x.status || 'ToDo';
+                        const statusClass = status.toLowerCase().replace(/\s+/g, '-');
+
+                        $tbody.append(`
+                        <tr>
+                            <td><strong>${x.id}</strong></td>
+                            <td>${esc(x.created_at)}</td>
+                            <td>${x.updated_at || ''}</td>
+                            <td><span class="status status-${statusClass}">${esc(status)}</span></td>
+                            <td style="max-width:400px;word-wrap:break-word;">${esc(x.description).replace(/\n/g, '<br>')}</td>
+                            <td style="max-width:400px;word-wrap:break-word;color:#666;">${esc(x.admin_response || ' ').replace(/\n/g, '<br>')}</td>
+                        </tr>
+                    `);
+                    });
+                })
+                .fail(() => alert('Ошибка загрузки'));
+        }
+
+        $('#taskClient th').on('click', function () {
+            const fields = ['id', 'created_at', 'updated_at', 'status'];
+            const i = $(this).index();
+            if (i >= fields.length) return;
+
+            if (sortField === fields[i]) {
+                sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                sortField = fields[i];
+                sortDir = 'asc';
+            }
+
+            $('#taskClient th').removeClass('sort-asc sort-desc');
+            $(this).addClass('sort-' + sortDir);
+
+            load();
+        });
+
+        $('#send').on('click', function () {
+            const desc = $('#desc').val().trim();
+            if (!desc) return alert('Опишите проблему');
+
+            $(this).prop('disabled', true).text('Отправка..');
+            const fd = new FormData();
+            fd.append('description', desc);
+
+            $.post({ url: API_TASKS_CREATE, data: fd, processData: false, contentType: false })
+                .done(res => {
+                    if (res.success) {
+                        $('#desc').val('');
+                        alert('Ваша заявка отправлена! Спасибо');
+                        load();
+                    } else alert(res.error || 'Ошибка');
+                })
+                .always(() => $(this).prop('disabled', false).text('Отправить'));
+        });
+
+        $('#search').on('input', () => load());
+        load();
+    </script>
+
+</body>
+</html>

@@ -1,9 +1,6 @@
 <?php
 
-require __DIR__ . '/vendor/autoload.php';
-session_start();
-if (empty($_SESSION['user_id'])) {
-    header("Location: verification/login.html"); exit;
-}
-header("Location: " . ($_SESSION['role'] === 'admin' ? 'admin/admin.php' : 'client/client.php'));
-exit;
+require_once __DIR__ . '/app/Core/App.php';
+require_once __DIR__ . '/vendor/autoload.php';
+
+\app\Core\App::run();

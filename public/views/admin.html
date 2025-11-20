@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+    <meta charset="utf-8">
+    <title>Обращения клиентов</title>
+    <link rel="stylesheet" href="/../public/css/style.css">
+</head>
+
+<body>
+    <div class="topbar">
+        <strong>
+            <?= htmlspecialchars($_SESSION['userlogin'] ?? '') ?>
+        </strong> 
+            | 
+        <a href="/logout">
+            Выйти
+        </a>
+    </div>
+
+    <div class="container">
+        <div style="margin:15px 0">
+            <input id="search" placeholder="Поиск..." style="width:320px;padding:10px;margin-left:10px">
+        </div>
+
+        <table id="taskAdmin">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Клиент</th>
+                    <th>Создано</th>
+                    <th>Изменено</th>
+                    <th>Статус</th>
+                    <th>Описание</th>
+                    <th>Ответ администратора</th>
+                    <th>Теги</th>
+                    <th>Сохранить</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script>
+        let allTags = [];
+
+        let sortField = 'id';
+        let sortDir = 'asc';
+
+        function esc(str) {
+            return String(str ?? '').replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        function loadTagsList() {
+            fetch('/api/tags')
+                .then(r => r.json())
+                .then(tags => {
+                    allTags = tags.map(t => typeof t === 'object' ? t.name : t);
+                });
+        }
+
+        function renderTagsSelector(id) {
+            const $sel = $(`#tag-${id}`);
+            $sel.empty().append('<option value="">-- выбрать тег --</option>');
+            allTags.forEach(t => $sel.append(`<option>${esc(t)}</option>`));
+        }
+
+        function load() {
+            const search = $('#search').val() || '';
+            fetch(`/api/tasks?search=${encodeURIComponent(search)}`)
+                .then(r => r.json())
+                .then(tasks => {
+                    const $tbody = $('#taskAdmin tbody').empty();
+
+                    if (!tasks || tasks.length === 0) {
+                        $tbody.append('<tr><td colspan="9" style="text-align:center;padding:40px;color:#999">Нет задач</td></tr>');
+                        
+                        return;
+                    }
+
+                    tasks.sort((a, b) => {
+                        let av = a[sortField] ?? '', bv = b[sortField] ?? '';
+                        if (av > bv) return sortDir === 'asc' ? 1 : -1;
+                        if (av < bv) return sortDir === 'asc' ? -1 : 1;
+
+                        return 0;
+                    });
+
+                    tasks.forEach(x => {
+                        const tags = (x.tags || '').split(',').filter(Boolean);
+                        const tagsHtml = tags.map(t =>
+                            `<span class="tag">${esc(t)} <a href="#" onclick="removeTag(${x.id}, '${esc(t)}');return false">×</a></span>`
+                        ).join(' ');
+
+                        $tbody.append(`
+                        <tr>
+                            <td><strong>${x.id}</strong></td>
+                            <td>${esc(x.userlogin)}</td>
+                            <td>${esc(x.created_at)}</td>
+                            <td>${x.updated_at || ''}</td>
+                            <td>
+                                <select id="st-${x.id}">
+                                    <option value="ToDo"          ${x.status === 'ToDo' ? 'selected' : ''}>ToDo</option>
+                                    <option value="InProgress"    ${x.status === 'InProgress' ? 'selected' : ''}>InProgress</option>
+                                    <option value="Ready For Review" ${x.status === 'Ready For Review' ? 'selected' : ''}>Ready For Review</option>
+                                    <option value="Done"          ${x.status === 'Done' ? 'selected' : ''}>Done</option>
+                                </select>
+                            </td>
+                            <td style="max-width:300px;word-wrap:break-word;">${esc(x.description).replace(/\n/g, '<br>')}</td>
+                            <td><textarea id="resp-${x.id}">${esc(x.admin_response || '')}</textarea></td>
+                            <td>${tagsHtml}<br><select id="tag-${x.id}" onchange="addTag(${x.id})"></select></td>
+                            <td><button onclick="save(${x.id})">Сохранить</button></td>
+                        </tr>
+                    `);
+                        renderTagsSelector(x.id);
+                    });
+                });
+        }
+
+
+        function save(id) {
+            const formData = new FormData();
+            formData.append('task_id', id);
+            formData.append('status', $(`#st-${id}`).val());
+            formData.append('admin_response', $(`#resp-${id}`).val());
+
+            fetch('/api/tasks/update', {
+                method: 'POST',
+                body: formData
+            })
+                .then(r => r.json())
+                .then(() => {
+                    alert('Сохранено');
+
+                    load();
+                });
+        }
+
+        function addTag(id) {
+            const tag = $(`#tag-${id}`).val();
+            if (!tag) return;
+
+            const formData = new FormData();
+            formData.append('task_id', id);
+            formData.append('tag', tag);
+
+            fetch('/api/tasks/tag/add', { method: 'POST', body: formData })
+                .then(() => {
+                    $(`#tag-${id}`).val('');
+                    load();
+                });
+        }
+
+        function removeTag(id, tag) {
+            if (!confirm(`Удалить тег "${tag}"?`)) return;
+
+            const formData = new FormData();
+            formData.append('task_id', id);
+            formData.append('tag', tag);
+
+            fetch('/api/tasks/tag/remove', { method: 'POST', body: formData })
+                .then(() => load());
+        }
+
+        $('#taskAdmin th').on('click', function () {
+            const map = ['id', 'userlogin', 'created_at', 'updated_at', 'status'];
+            const i = $(this).index();
+            if (i >= map.length) return;
+
+            if (sortField === map[i]) {
+                sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+            } else {
+                sortField = map[i];
+                sortDir = 'asc';
+            }
+
+            $(this).siblings().addBack()
+                .removeClass('sort-asc sort-desc')
+                .end()
+                .addClass('sort-' + sortDir);
+
+            load();
+        });
+
+        $('#search').on('input', () => load());
+
+        loadTagsList();
+
+        load();
+
+    </script>
+</body>
+
+</html>
